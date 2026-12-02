@@ -1,0 +1,34 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+.env
+.env.*
+
+# PyInstaller build artifacts
+build/
+dist/
+*.spec
+
+# Auto-generated build metadata
+build_meta.py
+
+# Bundled large binaries (keep bin/.gitkeep if tracking an empty bin folder)
+bin/*.exe
+bin/*.dll
+bin/*.bin
+!bin/.gitkeep
+
+# IDE / Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
