@@ -16,9 +16,15 @@ def prepare_output_dir(output_dir: str | Path) -> Path:
     return out_path
 
 
-def fetch_video_info(url: str, ffmpeg_location: str | None = None) -> dict[str, Any]:
+def fetch_video_info(
+    url: str,
+    ffmpeg_location: str | None = None,
+    noplaylist: bool = True,
+    extract_flat: bool | str = False,
+) -> dict[str, Any]:
     opts: dict[str, Any] = {
-        "noplaylist": True,
+        "noplaylist": noplaylist,
+        "extract_flat": extract_flat,
         "quiet": True,
         "no_warnings": True,
     }
