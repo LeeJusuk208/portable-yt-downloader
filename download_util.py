@@ -2,6 +2,8 @@ from pathlib import Path
 from typing import Any, Callable
 import yt_dlp
 
+from locale_manager import LocaleManager
+
 LogCallback = Callable[[str], None]
 
 
@@ -37,18 +39,21 @@ def fetch_video_info(
 
 
 def make_progress_hook(
-    downloading_prefix: str,
-    finished_message: str,
+    downloading_key: str,
+    finished_key: str,
     on_log: LogCallback | None = None,
+    locale: LocaleManager | None = None,
 ) -> Callable[[dict], None]:
     def hook(d: dict) -> None:
         status = d.get("status")
         if status == "downloading":
             pct = d.get("_percent_str", "").strip()
             speed = d.get("_speed_str", "").strip()
-            emit_log(on_log, f"{downloading_prefix} {pct} ({speed})")
+            prefix = locale.t(downloading_key) if locale else downloading_key
+            emit_log(on_log, f"{prefix} {pct} ({speed})")
         elif status == "finished":
-            emit_log(on_log, finished_message)
+            done_msg = locale.t(finished_key) if locale else finished_key
+            emit_log(on_log, done_msg)
 
     return hook
 
