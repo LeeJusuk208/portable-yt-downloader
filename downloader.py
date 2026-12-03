@@ -13,6 +13,7 @@ from download_util import (
     prepare_output_dir,
     run_yt_dlp,
 )
+from locale_manager import LocaleManager
 
 
 class QualityLevel(str, Enum):
@@ -45,12 +46,10 @@ class QualitySelector:
                 mp3_bitrate="320",
             )
         if normalized == QualityLevel.MEDIUM:
-            # 추후 중음질 정책 세분화 시 이 분기에서 조정
             return AudioQualitySpec(
                 yt_format="bestaudio/best",
                 mp3_bitrate="192",
             )
-        # 추후 저음질 정책 세분화 시 이 분기에서 조정
         return AudioQualitySpec(
             yt_format="worstaudio/bestaudio/best",
             mp3_bitrate="128",
@@ -60,7 +59,6 @@ class QualitySelector:
     def resolve_video_spec(level: QualityLevel | str = QualityLevel.HIGH) -> VideoQualitySpec:
         normalized = QualityLevel(level)
         if normalized == QualityLevel.HIGH:
-            # 최고 화질 영상 + 최고 음질 오디오 조합 우선 (MP4 우선, 미지원 시 전체 최고 포맷 폴백)
             return VideoQualitySpec(
                 yt_format=(
                     "bestvideo[ext=mp4]+bestaudio[ext=m4a]/"
@@ -70,7 +68,6 @@ class QualitySelector:
                 merge_output_format="mp4",
             )
         if normalized == QualityLevel.MEDIUM:
-            # 추후 중화질 정책(예: 해상도 제한 등) 추가 시 이 분기에서 조정
             return VideoQualitySpec(
                 yt_format=(
                     "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/"
@@ -79,7 +76,6 @@ class QualitySelector:
                 ),
                 merge_output_format="mp4",
             )
-        # 추후 저화질 정책 추가 시 이 분기에서 조정
         return VideoQualitySpec(
             yt_format=(
                 "bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/"
@@ -97,11 +93,18 @@ class MediaDownloader:
         audio_quality: QualityLevel | str = QualityLevel.HIGH,
         video_quality: QualityLevel | str = QualityLevel.HIGH,
         quality_selector: QualitySelector | None = None,
+        locale: LocaleManager | None = None,
     ) -> None:
         self.ffmpeg_location = ffmpeg_location
         self.audio_quality = QualityLevel(audio_quality)
         self.video_quality = QualityLevel(video_quality)
         self.quality_selector = quality_selector or QualitySelector()
+        self.locale = locale
+
+    def _msg(self, key: str, **kwargs: Any) -> str:
+        if self.locale:
+            return self.locale.t(key, **kwargs)
+        return key.format(**kwargs) if kwargs else key
 
     def get_video_info(
         self,
@@ -160,8 +163,7 @@ class MediaDownloader:
             return True
         return False
 
-    @staticmethod
-    def extract_playlist_items(info: dict[str, Any]) -> list[tuple[str, str]]:
+    def extract_playlist_items(self, info: dict[str, Any]) -> list[tuple[str, str]]:
         """재생목록이면 (항목 URL, 제목) 리스트를 반환하고, 단일 영상이면 빈 리스트를 반환."""
         entries = info.get("entries")
         if not entries or not isinstance(entries, list):
@@ -183,7 +185,8 @@ class MediaDownloader:
                 entry_url = f"https://www.youtube.com/watch?v={raw_url.strip()}"
 
             if entry_url:
-                title = entry.get("title") or f"항목 {idx}"
+                fallback_title = self._msg("placeholders.playlist_item_fallback", index=idx)
+                title = entry.get("title") or fallback_title
                 items.append((entry_url, str(title)))
         return items
 
@@ -200,9 +203,10 @@ class MediaDownloader:
         out_path = prepare_output_dir(output_dir)
 
         hook = make_progress_hook(
-            downloading_prefix="오디오 다운로드 중...",
-            finished_message="오디오 다운로드 완료, MP3 변환 중...",
+            downloading_key="progress_hooks.audio_downloading",
+            finished_key="progress_hooks.audio_converting",
             on_log=on_log,
+            locale=self.locale,
         )
         ydl_opts = build_base_ydl_opts(
             out_path=out_path,
@@ -225,7 +229,12 @@ class MediaDownloader:
 
         emit_log(
             on_log,
-            f"[MP3] 다운로드 시작 ({target_level.value}, {spec.mp3_bitrate}kbps): {url}",
+            self._msg(
+                "logs.mp3_started",
+                quality=target_level.value,
+                bitrate=spec.mp3_bitrate,
+                url=url,
+            ),
         )
         run_yt_dlp(url, ydl_opts)
         return out_path
@@ -243,9 +252,10 @@ class MediaDownloader:
         out_path = prepare_output_dir(output_dir)
 
         hook = make_progress_hook(
-            downloading_prefix="영상 다운로드 중...",
-            finished_message="영상 다운로드 완료, MP4 병합 중...",
+            downloading_key="progress_hooks.video_downloading",
+            finished_key="progress_hooks.video_merging",
             on_log=on_log,
+            locale=self.locale,
         )
         ydl_opts = build_base_ydl_opts(
             out_path=out_path,
@@ -260,6 +270,9 @@ class MediaDownloader:
             }
         )
 
-        emit_log(on_log, f"[MP4] 다운로드 시작 ({target_level.value}): {url}")
+        emit_log(
+            on_log,
+            self._msg("logs.mp4_started", quality=target_level.value, url=url),
+        )
         run_yt_dlp(url, ydl_opts)
         return out_path
