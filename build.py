@@ -8,6 +8,9 @@ from PIL import Image
 PROJECT_ROOT = Path(__file__).resolve().parent
 ASSETS_DIR = PROJECT_ROOT / "assets"
 BIN_DIR = PROJECT_ROOT / "bin"
+LOCALES_DIR = PROJECT_ROOT / "locales"
+LANGUAGES_FILE = PROJECT_ROOT / "languages.json"
+DISPLAY_ENABLE_FILE = PROJECT_ROOT / "display_enable.json"
 META_FILE = PROJECT_ROOT / "build_meta.py"
 ICON_SOURCE = ASSETS_DIR / "icon_source.png"
 ICON_FILE = ASSETS_DIR / "app_icon.ico"
@@ -42,39 +45,9 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="콘솔 창 없이 GUI 모드(--windowed)로 빌드합니다.",
     )
-    parser.add_argument(
-        "-i",
-        "--icon",
-        default=None,
-        help="빌드에 사용할 .ico 파일 경로 (미지정 시 assets/app_icon.ico 자동 탐색)",
-    )
     return parser.parse_args()
 
-def resolve_icon_file(custom_icon: str | None) -> Path | None:
-    if custom_icon:
-        candidate = Path(custom_icon)
-        if not candidate.is_absolute():
-            candidate = PROJECT_ROOT / candidate
-        if candidate.exists():
-            return candidate
-        print(f"[WARN] 지정한 아이콘 파일이 없습니다: {candidate}")
-        return None
 
-    if ICON_SOURCE.exists():
-        ASSETS_DIR.mkdir(parents=True, exist_ok=True)
-        img = Image.open(ICON_SOURCE).convert("RGBA")
-        img.save(
-            ICON_FILE,
-            format="ICO",
-            sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
-        )
-        return ICON_FILE
-
-    if ICON_FILE.exists():
-        return ICON_FILE
-
-    return None
-    
 def ensure_ico_file() -> Path | None:
     if ICON_SOURCE.exists():
         ASSETS_DIR.mkdir(parents=True, exist_ok=True)
@@ -108,8 +81,8 @@ def build_exe(args: argparse.Namespace) -> None:
         sys.executable,
         "-m",
         "PyInstaller",
-        "-y",  # --noconfirm 약어
-        "-n",  # --name 약어
+        "-y",
+        "-n",
         args.name,
         "--add-data",
         f"{META_FILE};.",
@@ -120,22 +93,40 @@ def build_exe(args: argparse.Namespace) -> None:
         print("[BUILD] --clean 옵션 활성화: 빌드 캐시를 정리합니다.")
 
     if args.onefile:
-        cmd.append("-F")  # --onefile 약어
+        cmd.append("-F")
 
     if args.windowed:
-        cmd.append("-w")  # --windowed 약어
+        cmd.append("-w")
 
     if icon_path:
-        cmd.extend(["-i", str(icon_path)])  # --icon 약어
+        cmd.extend(["-i", str(icon_path)])
         cmd.extend(["--add-data", f"{icon_path};assets"])
         print(f"[BUILD] 아이콘 적용: {icon_path}")
     else:
-        print("[WARN] 아이콘 파일이 없습니다. 기본 아이콘으로 빌드됩니다.")
+        print("[WARN] 기본 아이콘 파일이 없습니다. 기본 아이콘으로 빌드됩니다.")
 
     if BIN_DIR.exists():
         cmd.extend(["--add-data", f"{BIN_DIR};bin"])
     else:
         print("[WARN] bin 폴더가 없습니다. 내장 ffmpeg 없이 빌드됩니다.")
+
+    if LANGUAGES_FILE.exists():
+        cmd.extend(["--add-data", f"{LANGUAGES_FILE};."])
+        print(f"[BUILD] 언어 목록 포함: {LANGUAGES_FILE.name}")
+    else:
+        print(f"[WARN] {LANGUAGES_FILE.name} 파일이 없습니다.")
+
+    if DISPLAY_ENABLE_FILE.exists():
+        cmd.extend(["--add-data", f"{DISPLAY_ENABLE_FILE};."])
+        print(f"[BUILD] 표시 활성화 설정 포함: {DISPLAY_ENABLE_FILE.name}")
+    else:
+        print(f"[WARN] {DISPLAY_ENABLE_FILE.name} 파일이 없습니다.")
+
+    if LOCALES_DIR.exists():
+        cmd.extend(["--add-data", f"{LOCALES_DIR};locales"])
+        print(f"[BUILD] 로케일 폴더 포함: {LOCALES_DIR}")
+    else:
+        print("[WARN] locales 폴더가 없습니다. 다국어 리소스 없이 빌드됩니다.")
 
     cmd.append(str(PROJECT_ROOT / "main.py"))
 
