@@ -1,81 +1,68 @@
-# YT Archiver
+# YT_Archiver
 
-Windows 환경에서 간편하게 사용할 수 있는 개인용 포터블 YouTube 아카이빙 도구입니다.  
-별도의 외부 환경 설정 없이 YouTube 영상을 **MP4(영상)** 또는 **MP3(음성)** 포맷으로 추출하여 로컬에 보관할 수 있습니다.
+YouTube 단일 영상 및 재생목록을 **MP3(오디오)** 또는 **MP4(비디오)** 형식으로 간편하게 다운로드할 수 있는 Windows 데스크톱 애플리케이션입니다.
 
 ---
 
 ## 주요 기능
 
-* **간편한 GUI:** `customtkinter` 기반의 깔끔하고 직관적인 인터페이스
-* **포맷 선택 지원:** MP4(영상) 및 MP3(음성) 변환 다운로드 지원
-* **실시간 상태 확인:** 다운로드 대상 영상의 썸네일 미리보기 및 진행 로그 출력
-* **완전 포터블 빌드:** `ffmpeg` 바이너리를 내부에 패키징하여 단일 실행 파일(`.exe`)로 배포 및 실행 가능
-* **자동화된 빌드 관리:** 멀티사이즈 `.ico` 아이콘 자동 생성 및 타임스탬프 기반 빌드 메타데이터 관리
+* **단일 영상 및 재생목록 지원:** URL 입력 또는 붙여넣기(`Ctrl+V`) 시 썸네일, 영상 제목, 재생목록 항목 목록을 자동으로 미리봅니다.
+* **포맷 및 품질 선택:**
+  * **MP3:** 고음질(320kbps) / 중간(192kbps) / 저음질(128kbps)
+  * **MP4:** 고화질(최대 원본 해상도) / 중간(720p 이하) / 저화질(480p 이하)
+* **네이티브 감각의 커스텀 타이틀바 (`PySide6`):** Windows 창 스냅, 테두리 리사이즈, 부드러운 최소화/최대화 전환을 지원하며 상단 바에서 언어를 즉시 전환할 수 있습니다.
+* **다국어 및 동적 툴팁 지원:** `languages.json`, `display_enable.json`, `locales/*.json`을 통해 UI 문구와 툴팁 표시 여부를 관리합니다.
 
 ---
 
 ## 프로젝트 구조
 
 ```text
-yt-archiver/
-├── assets/                 # 앱 아이콘 소스(icon_source.png) 및 생성된 .ico 파일
-├── bin/                    # 패키징에 포함될 ffmpeg 바이너리 (ffmpeg.exe, ffprobe.exe)
-├── build.py                # PyInstaller 기반 빌드 및 아이콘 생성 자동화 스크립트
-├── downloader.py           # yt-dlp 기반 미디어 다운로드 핵심 로직
-├── download_util.py        # 경로 해석(개발/빌드 환경 분기) 및 유틸리티 함수
-├── main.py                 # customtkinter 기반 메인 UI 및 이벤트 핸들링
-└── requirements.txt        # Python 의존성 패키지 목록
+YT_Archiver/
+├── main.py                # PySide6 기반 메인 UI 및 커스텀 타이틀바
+├── downloader.py          # 미디어 다운로드 및 화질/음질 정책 관리
+├── download_util.py       # yt-dlp 실행 및 진행률 훅 유틸리티
+├── locale_manager.py      # 다국어(JSON) 및 툴팁 제어 매니저
+├── build.py               # PyInstaller 기반 Windows 실행 파일 빌드 스크립트
+├── requirements.txt       # Python 의존성 목록
+├── languages.json         # 지원 언어 목록 및 기본 언어 설정
+├── display_enable.json    # UI 요소/툴팁 활성화 설정
+├── locales/               # 언어별 메시지 리소스 폴더
+├── assets/                # 앱 아이콘 (icon_source.png / app_icon.ico)
+└── bin/                   # 내장 ffmpeg 실행 파일 폴더 (선택 사항)
 ```
 
 ---
 
-## 시작하기 (개발 환경)
+## 설치 및 실행 방법
 
-### 1. 사전 준비
-* Python 3.10 이상
-* `bin/` 디렉터리 내에 `ffmpeg.exe` 및 `ffprobe.exe` 배치
+### 1. 환경 준비
+Python 3.10 이상 환경을 권장합니다.
 
-### 2. 의존성 설치
 ```bash
 pip install -r requirements.txt
 ```
-*(주요 패키지: `customtkinter`, `yt-dlp`, `Pillow`, `pyinstaller`)*
 
-### 3. 프로그램 실행
+> **참고:** MP3 변환 및 고화질 MP4 영상·음성 병합을 위해 `ffmpeg`가 필요합니다. 시스템 PATH에 `ffmpeg`를 등록하거나 프로젝트 루트의 `bin/` 폴더 안에 `ffmpeg.exe`, `ffprobe.exe`를 배치해 주세요.
+
+### 2. 프로그램 실행
+
 ```bash
 python main.py
 ```
 
 ---
 
-## 실행 파일(.exe) 빌드
+## Windows 실행 파일(.exe) 빌드
 
-`build.py` 스크립트를 통해 아이콘 생성과 빌드 메타데이터 갱신을 포함한 패키징을 진행할 수 있습니다.
-
-### 빌드 옵션
-
-| 약어 | 풀네임 | 설명 | 기본값 |
-| :--- | :--- | :--- | :--- |
-| `-c` | `--clean` | 빌드 전 PyInstaller 캐시 및 임시 파일 정리 | `False` |
-| `-i` | `--icon` | 사용할 `.ico` 파일 경로 지정 | `assets/app_icon.ico` 자동 탐색 |
-| `-n` | `--name` | 출력 `.exe` 파일 이름 | `YT_Archiver` |
-| `-o` | `--onefile` | 단일 실행 파일(`.exe`)로 빌드 | `False` |
-| `-w` | `--windowed` | 콘솔 창 없이 GUI 모드로 빌드 | `False` |
-
-### 실행 예시
+`build.py`를 사용하면 빌드 타임스탬프(`build_meta.py`)와 아이콘(`assets/app_icon.ico`), 로케일 및 `bin/` 리소스를 포함하여 패키징할 수 있습니다.
 
 ```bash
-# 일반 단일 파일 GUI 빌드
-python build.py -o -w
-
-# 캐시 정리 및 아이콘 지정 후 빌드
-python build.py -c -o -w -i assets/app_icon.ico
+# 콘솔 창 없는 단일 실행 파일로 빌드
+python build.py -w -o -c
 ```
 
-빌드가 완료되면 `dist/` 폴더 내에 실행 파일이 생성됩니다.
-
----
-
-## 참고 사항
-* 본 도구는 개인적인 학습 및 소장 목적의 미디어 아카이빙을 위해 제작되었습니다. 저작권 및 플랫폼 이용약관을 준수하여 사용해 주세요.
+* `-w`, `--windowed`: 콘솔 창 없이 GUI 모드로 빌드
+* `-o`, `--onefile`: 단일 `.exe` 파일로 패키징
+* `-c`, `--clean`: 빌드 전 PyInstaller 캐시 정리
+* `-n`, `--name`: 출력 실행 파일 이름 지정 (기본값: `YT_Archiver`)
