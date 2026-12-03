@@ -1,0 +1,18 @@
+{
+  "tooltips": {
+    "url_label": true,
+    "url_entry": true,
+    "clear_url": true,
+    "download_btn": true,
+    "format_label": true,
+    "format_mp3": true,
+    "format_mp4": true,
+    "quality_label": true,
+    "quality_high": true,
+    "quality_medium": true,
+    "quality_low": true,
+    "folder_label": true,
+    "select_folder": true,
+    "open_folder": true
+  }
+}

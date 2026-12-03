@@ -1,0 +1,125 @@
+{
+  "window": {
+    "title_template": "YouTube Archiver ver.[{timestamp}]"
+  },
+  "labels": {
+    "url": "유튜브 URL",
+    "format": "저장 포맷",
+    "mp3": "MP3 (음성)",
+    "mp4": "MP4 (영상)",
+    "quality": "퀄리티",
+    "quality_high": "상",
+    "quality_medium": "중",
+    "quality_low": "하",
+    "folder": "저장 폴더"
+  },
+  "buttons": {
+    "clear_url": "×",
+    "download": "다운로드",
+    "downloading": "진행 중",
+    "select_folder": "폴더 선택",
+    "open_folder": "폴더 열기"
+  },
+  "placeholders": {
+    "url_entry": "https://www.youtube.com/watch?v=... 또는 재생목록 URL",
+    "thumb_empty": "썸네일 없음",
+    "thumb_playlist": "목록 모드\n(썸네일 미표시)",
+    "info_idle": "대기 중인 영상 없음",
+    "info_loading_playlist": "재생목록 기본 정보 확인 중...",
+    "info_loading_video": "영상 정보 불러오는 중...",
+    "info_load_failed": "정보를 불러오지 못했습니다.",
+    "title_unknown": "제목 확인 불가",
+    "playlist_default_title": "재생목록",
+    "playlist_item_fallback": "항목 {index}"
+  },
+  "status": {
+    "idle": "대기 중",
+    "checking_playlist": "재생목록 제목/목록 확인 중...",
+    "playlist_found_with_count": "재생목록 확인됨: {title} ({count}개)",
+    "playlist_found": "재생목록 확인됨: {title}",
+    "preparing_download": "다운로드 준비 중...",
+    "preparing_item": "[{index}/{total}] {title} 준비 중",
+    "item_percent": "{prefix}{label} ({percent:.1f}%)",
+    "item_postprocess_prefix": "{prefix}{message}",
+    "playlist_done": "완료 ({success}/{total}개)",
+    "single_done": "다운로드 완료",
+    "error": "오류 발생"
+  },
+  "playlist_summary": {
+    "header": "[재생목록] {title}",
+    "count": "총 {count}개 항목",
+    "divider": "----------------------",
+    "item_line": "{index}. {title}",
+    "empty_items": "목록 정보를 확인했습니다."
+  },
+  "logs": {
+    "folder_changed": "저장 폴더 변경: {path}",
+    "folder_not_found": "[안내] 열 수 있는 저장 폴더를 찾지 못했습니다.",
+    "url_required": "유튜브 URL을 입력해 주세요.",
+    "folder_required": "저장 폴더를 지정해 주세요.",
+    "playlist_started": "재생목록 시작: {title} ({total}개, {fmt}, 품질: {quality})",
+    "item_completed": "완료 [{index}/{total}]: {title}",
+    "item_failed": "실패 [{index}/{total}]: {title} ({error})",
+    "playlist_completed": "재생목록 완료: {success}/{total}개 저장됨",
+    "single_started": "다운로드 시작 ({fmt}, 품질: {quality}): {title}",
+    "single_completed": "완료: {title}",
+    "error": "오류: {error}",
+    "unsupported_format": "지원하지 않는 포맷입니다: {fmt}",
+    "mp3_started": "[MP3] 다운로드 시작 ({quality}, {bitrate}kbps): {url}",
+    "mp4_started": "[MP4] 다운로드 시작 ({quality}): {url}"
+  },
+  "progress_hooks": {
+    "audio_downloading": "오디오 다운로드 중...",
+    "audio_converting": "오디오 다운로드 완료, MP3 변환 중...",
+    "video_downloading": "영상 다운로드 중...",
+    "video_merging": "영상 다운로드 완료, MP4 병합 중..."
+  },
+  "tooltips": {
+    "url_label": {
+      "text": "단독 영상(썸네일 미리보기) 또는 순수 재생목록(목록 요약) URL을 입력합니다."
+    },
+    "url_entry": {
+      "text": "붙여넣기(Ctrl+V) 또는 Enter 입력 시 별도 대기 없이 정보를 확인합니다."
+    },
+    "clear_url": {
+      "text": "입력된 URL과 미리보기/상태 정보를 초기화합니다."
+    },
+    "download_btn": {
+      "text": "선택한 포맷과 퀄리티 기준으로 다운로드를 시작합니다."
+    },
+    "format_label": {
+      "text": "추출할 파일 포맷을 선택합니다. 포맷에 따라 퀄리티 기준이 적용됩니다."
+    },
+    "format_mp3": {
+      "text": "오디오 스트림을 추출해 MP3 파일로 저장합니다."
+    },
+    "format_mp4": {
+      "text": "영상과 오디오를 결합해 MP4 파일로 저장합니다."
+    },
+    "quality_label": {
+      "mp3": "음질 등급 선택 (기본: 상)\n• 상: 최고 음질 스트림 / MP3 320kbps\n• 중: 표준 음질 스트림 / MP3 192kbps\n• 하: 저용량 음질 스트림 / MP3 128kbps",
+      "mp4": "화질 등급 선택 (기본: 상)\n• 상: 가용 최고 화질 + 최고 음질 (MP4)\n• 중: 최대 720p 이하 화질 + 오디오 (MP4)\n• 하: 최대 480p 이하 저용량 화질 (MP4)"
+    },
+    "quality_high": {
+      "mp3": "상 (MP3 320kbps): 가용 최고 음질로 추출합니다.",
+      "mp4": "상 (최고 화질): 가용 최고 영상·음성 품질로 병합합니다."
+    },
+    "quality_medium": {
+      "mp3": "중 (MP3 192kbps): 무난한 균형 음질로 추출합니다.",
+      "mp4": "중 (720p 이하): 적당한 해상도로 저장 용량을 줄입니다."
+    },
+    "quality_low": {
+      "mp3": "하 (MP3 128kbps): 저장 용량을 최소화해 추출합니다.",
+      "mp4": "하 (480p 이하): 빠른 다운로드와 최소 용량 위주입니다."
+    },
+    "folder_label": {
+      "text": "다운로드한 파일이 저장될 폴더 경로입니다."
+    },
+    "select_folder": {
+      "text": "저장할 폴더를 대화상자에서 직접 선택합니다."
+    },
+    "open_folder": {
+      "text": "현재 지정된 저장 폴더를 탐색기로 엽니다."
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "default_language": "ko",
+  "languages": [
+    {
+      "code": "ko",
+      "name": "Korean",
+      "native_name": "한국어",
+      "locale_file": "locales/ko.json",
+      "enabled": true
+    },
+    {
+      "code": "en",
+      "name": "English",
+      "native_name": "English",
+      "locale_file": "locales/en.json",
+      "enabled": true
+    }
+  ]
+}

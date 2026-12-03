@@ -1,0 +1,125 @@
+{
+  "window": {
+    "title_template": "YouTube Archiver ver.[{timestamp}]"
+  },
+  "labels": {
+    "url": "YouTube URL",
+    "format": "Format",
+    "mp3": "MP3 (Audio)",
+    "mp4": "MP4 (Video)",
+    "quality": "Quality",
+    "quality_high": "High",
+    "quality_medium": "Medium",
+    "quality_low": "Low",
+    "folder": "Save Folder"
+  },
+  "buttons": {
+    "clear_url": "×",
+    "download": "Download",
+    "downloading": "Running...",
+    "select_folder": "Browse",
+    "open_folder": "Open Folder"
+  },
+  "placeholders": {
+    "url_entry": "https://www.youtube.com/watch?v=... or Playlist URL",
+    "thumb_empty": "No Thumbnail",
+    "thumb_playlist": "Playlist Mode\n(No Thumbnail)",
+    "info_idle": "No video queued",
+    "info_loading_playlist": "Checking playlist info...",
+    "info_loading_video": "Fetching video info...",
+    "info_load_failed": "Failed to load info.",
+    "title_unknown": "Unknown Title",
+    "playlist_default_title": "Playlist",
+    "playlist_item_fallback": "Item {index}"
+  },
+  "status": {
+    "idle": "Idle",
+    "checking_playlist": "Checking playlist title & items...",
+    "playlist_found_with_count": "Playlist ready: {title} ({count} items)",
+    "playlist_found": "Playlist ready: {title}",
+    "preparing_download": "Preparing download...",
+    "preparing_item": "[{index}/{total}] Preparing {title}",
+    "item_percent": "{prefix}{label} ({percent:.1f}%)",
+    "item_postprocess_prefix": "{prefix}{message}",
+    "playlist_done": "Completed ({success}/{total} items)",
+    "single_done": "Download complete",
+    "error": "Error occurred"
+  },
+  "playlist_summary": {
+    "header": "[Playlist] {title}",
+    "count": "Total: {count} items",
+    "divider": "----------------------",
+    "item_line": "{index}. {title}",
+    "empty_items": "Playlist metadata loaded."
+  },
+  "logs": {
+    "folder_changed": "Save folder changed: {path}",
+    "folder_not_found": "[Info] Could not find the target save folder.",
+    "url_required": "Please enter a YouTube URL.",
+    "folder_required": "Please specify a save folder.",
+    "playlist_started": "Playlist started: {title} ({total} items, {fmt}, quality: {quality})",
+    "item_completed": "Completed [{index}/{total}]: {title}",
+    "item_failed": "Failed [{index}/{total}]: {title} ({error})",
+    "playlist_completed": "Playlist finished: {success}/{total} saved",
+    "single_started": "Download started ({fmt}, quality: {quality}): {title}",
+    "single_completed": "Completed: {title}",
+    "error": "Error: {error}",
+    "unsupported_format": "Unsupported format: {fmt}",
+    "mp3_started": "[MP3] Download started ({quality}, {bitrate}kbps): {url}",
+    "mp4_started": "[MP4] Download started ({quality}): {url}"
+  },
+  "progress_hooks": {
+    "audio_downloading": "Downloading audio...",
+    "audio_converting": "Audio downloaded, converting to MP3...",
+    "video_downloading": "Downloading video...",
+    "video_merging": "Video downloaded, merging to MP4..."
+  },
+  "tooltips": {
+    "url_label": {
+      "text": "Enter a single video URL (with thumbnail preview) or a playlist URL (with item list summary)."
+    },
+    "url_entry": {
+      "text": "Paste (Ctrl+V) or press Enter to fetch metadata immediately."
+    },
+    "clear_url": {
+      "text": "Clear the entered URL along with preview and status info."
+    },
+    "download_btn": {
+      "text": "Start downloading with the selected format and quality."
+    },
+    "format_label": {
+      "text": "Choose the output file format. Quality presets apply based on the selected format."
+    },
+    "format_mp3": {
+      "text": "Extract the audio stream and save as an MP3 file."
+    },
+    "format_mp4": {
+      "text": "Download and merge video and audio streams into an MP4 file."
+    },
+    "quality_label": {
+      "mp3": "Audio Quality Preset (Default: High)\n• High: Best audio stream / MP3 320kbps\n• Medium: Standard audio stream / MP3 192kbps\n• Low: Compact audio stream / MP3 128kbps",
+      "mp4": "Video Quality Preset (Default: High)\n• High: Best available video + audio (MP4)\n• Medium: Up to 720p video + audio (MP4)\n• Low: Up to 480p compact video (MP4)"
+    },
+    "quality_high": {
+      "mp3": "High (MP3 320kbps): Extracts the highest available audio quality.",
+      "mp4": "High (Best Quality): Merges the highest available video and audio streams."
+    },
+    "quality_medium": {
+      "mp3": "Medium (MP3 192kbps): Balanced audio quality and file size.",
+      "mp4": "Medium (Up to 720p): Moderate resolution to save storage space."
+    },
+    "quality_low": {
+      "mp3": "Low (MP3 128kbps): Minimizes file size for audio extraction.",
+      "mp4": "Low (Up to 480p): Fast download with minimal file size."
+    },
+    "folder_label": {
+      "text": "Target directory where downloaded files will be saved."
+    },
+    "select_folder": {
+      "text": "Choose a destination folder via dialog."
+    },
+    "open_folder": {
+      "text": "Open the current destination folder in File Explorer."
+    }
+  }
+}
