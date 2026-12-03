@@ -9,7 +9,7 @@ from urllib.request import Request, urlopen
 
 from PIL import Image
 from PySide6.QtCore import QEvent, QObject, QPoint, Qt, QTimer, Signal
-from PySide6.QtGui import QIcon, QImage, QKeySequence, QPixmap
+from PySide6.QtGui import QCloseEvent, QIcon, QImage, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMessageBox,
     QProgressBar,
     QPushButton,
     QRadioButton,
@@ -28,6 +29,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from download_util import (
+    DownloadCancelledError,
+    build_base_ydl_opts,
+    check_cancelled,
+    cleanup_partial_downloads,
+    emit_log,
+    make_progress_hook,
+    prepare_output_dir,
+    run_yt_dlp,
+    snapshot_directory_files,
+)
 from downloader import MediaDownloader, QualityLevel
 from locale_manager import LocaleManager
 
@@ -96,14 +108,14 @@ class DynamicTooltipFilter(QObject):
         self._popup: QLabel | None = None
         self.widget.installEventFilter(self)
 
-    def _hide_popup(self) -> None:
+    def hide_popup(self) -> None:
         if self._popup is not None:
             self._popup.hide()
             self._popup.deleteLater()
             self._popup = None
 
     def _show_popup(self, global_pos: QPoint) -> None:
-        self._hide_popup()
+        self.hide_popup()
         text = self.text_provider() if callable(self.text_provider) else str(self.text_provider)
         if not text:
             return
@@ -141,7 +153,7 @@ class DynamicTooltipFilter(QObject):
                 QEvent.Type.MouseButtonPress,
                 QEvent.Type.Hide,
             ):
-                self._hide_popup()
+                self.hide_popup()
         return super().eventFilter(watched, event)
 
 
@@ -245,7 +257,6 @@ class CustomTitleBar(QFrame):
 
         layout.addStretch(1)
 
-        # 최소화 버튼 왼쪽에 언어 선택 콤보박스
         self.lang_combo = QComboBox(self)
         self.lang_combo.setObjectName("LangCombo")
         self.lang_combo.setFixedWidth(LANG_COMBO_WIDTH)
@@ -305,6 +316,15 @@ class DownloaderUI(QMainWindow):
         self.last_completed_dir: Path | None = None
         self.ui_queue: queue.Queue[tuple[str, object]] = queue.Queue()
         self.is_downloading = False
+        self._exiting = False
+        self._prompting_exit = False
+        self._cancel_event = threading.Event()
+        self._worker_thread: threading.Thread | None = None
+        self._active_output_dir: Path | None = None
+        self._session_before_files: set[Path] = set()
+        self._completed_files: set[Path] = set()
+        self._tooltip_filters: list[DynamicTooltipFilter] = []
+
         self._preview_seq = 0
         self._preview_timer = QTimer(self)
         self._preview_timer.setSingleShot(True)
@@ -323,17 +343,24 @@ class DownloaderUI(QMainWindow):
         self._poll_timer.timeout.connect(self._poll_ui_queue)
         self._poll_timer.start(50)
 
+    def _locale_text(self, key: str, fallback: str, **kwargs) -> str:
+        resolved = self.locale.t(key, **kwargs)
+        if resolved == key:
+            return fallback.format(**kwargs) if kwargs else fallback
+        return resolved
+
     def showEvent(self, event: QEvent) -> None:
         super().showEvent(event)
-        if sys.platform == "win32":
+        if sys.platform == "win32" and not self._exiting:
             QTimer.singleShot(0, self._enable_native_frameless)
             QTimer.singleShot(30, self._refresh_nonclient_frame)
 
     def _attach_tooltip(self, widget: QWidget, key: str) -> None:
-        DynamicTooltipFilter(
+        flt = DynamicTooltipFilter(
             widget,
             lambda k=key: self.locale.get_tooltip_text(k, fmt=self._format_value),
         )
+        self._tooltip_filters.append(flt)
 
     def toggle_maximize(self) -> None:
         if self.isMaximized():
@@ -347,7 +374,7 @@ class DownloaderUI(QMainWindow):
             self.title_bar.max_btn.setText("❐" if self.isMaximized() else "□")
 
     def _refresh_nonclient_frame(self) -> None:
-        if sys.platform != "win32" or not self._dwm_installed:
+        if sys.platform != "win32" or not self._dwm_installed or self._exiting:
             return
         try:
             hwnd = int(self.winId())
@@ -368,7 +395,7 @@ class DownloaderUI(QMainWindow):
             pass
 
     def _enable_native_frameless(self) -> None:
-        if sys.platform != "win32":
+        if sys.platform != "win32" or self._exiting:
             return
         try:
             hwnd = int(self.winId())
@@ -402,6 +429,7 @@ class DownloaderUI(QMainWindow):
         if (
             sys.platform == "win32"
             and self._dwm_installed
+            and not self._exiting
             and eventType == b"windows_generic_MSG"
         ):
             msg = wintypes.MSG.from_address(int(message))
@@ -450,6 +478,75 @@ class DownloaderUI(QMainWindow):
                 return True, HTCLIENT
 
         return super().nativeEvent(eventType, message)
+
+    def _confirm_exit_during_download(self) -> bool:
+        title = self._locale_text(
+            "dialogs.confirm_exit_title",
+            "다운로드 종료 확인",
+        )
+        message = self._locale_text(
+            "dialogs.confirm_exit_message",
+            "현재 다운로드가 진행 중입니다.\n중단하고 임시 파일을 정리한 뒤 종료하시겠습니까?",
+        )
+        reply = QMessageBox.question(
+            self,
+            title,
+            message,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return reply == QMessageBox.StandardButton.Yes
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        if self._exiting:
+            event.accept()
+            return
+
+        if self._prompting_exit:
+            event.ignore()
+            return
+
+        if self.is_downloading:
+            self._prompting_exit = True
+            try:
+                confirmed = self._confirm_exit_during_download()
+            finally:
+                self._prompting_exit = False
+
+            if not confirmed:
+                event.ignore()
+                return
+
+        self._finalize_exit(event)
+
+    def _finalize_exit(self, event: QCloseEvent) -> None:
+        self._exiting = True
+        self._cancel_event.set()
+        self._preview_seq += 1
+
+        self._poll_timer.stop()
+        self._preview_timer.stop()
+        for flt in self._tooltip_filters:
+            flt.hide_popup()
+
+        self.setEnabled(False)
+        self.hide()
+
+        worker = self._worker_thread
+        if worker is not None and worker.is_alive():
+            worker.join(timeout=4.0)
+
+        if self._active_output_dir is not None:
+            cleanup_partial_downloads(
+                output_dir=self._active_output_dir,
+                before_files=self._session_before_files,
+                completed_paths=self._completed_files,
+            )
+
+        event.accept()
+        app = QApplication.instance()
+        if app is not None:
+            app.quit()
 
     def _refresh_language_options(self) -> None:
         display_values: list[str] = []
@@ -618,7 +715,6 @@ class DownloaderUI(QMainWindow):
         root_grid.setContentsMargins(16, 12, 16, 14)
         root_grid.setSpacing(10)
 
-        # 1. URL 입력 영역
         url_row = QHBoxLayout()
         url_row.setSpacing(6)
 
@@ -650,7 +746,6 @@ class DownloaderUI(QMainWindow):
 
         root_grid.addLayout(url_row)
 
-        # 2. 포맷 선택 영역
         fmt_row = QHBoxLayout()
         fmt_row.setSpacing(18)
 
@@ -676,7 +771,6 @@ class DownloaderUI(QMainWindow):
         fmt_row.addStretch(1)
         root_grid.addLayout(fmt_row)
 
-        # 3. 퀄리티 선택 영역
         qual_row = QHBoxLayout()
         qual_row.setSpacing(18)
 
@@ -707,7 +801,6 @@ class DownloaderUI(QMainWindow):
         qual_row.addStretch(1)
         root_grid.addLayout(qual_row)
 
-        # 4. 저장 경로 영역
         folder_row = QHBoxLayout()
         folder_row.setSpacing(6)
 
@@ -735,7 +828,6 @@ class DownloaderUI(QMainWindow):
 
         root_grid.addLayout(folder_row)
 
-        # 5. 상태 출력부 (썸네일/정보 카드 + 진행률/로그)
         status_row = QHBoxLayout()
         status_row.setSpacing(12)
 
@@ -817,10 +909,11 @@ class DownloaderUI(QMainWindow):
         return "\n".join(lines)
 
     def _schedule_preview_after_paste(self) -> None:
-        self._preview_timer.start(0)
+        if not self._exiting:
+            self._preview_timer.start(0)
 
     def _start_preview_from_entry(self) -> None:
-        if self.is_downloading:
+        if self.is_downloading or self._exiting:
             return
         url = self.url_entry.text().strip()
         if not url:
@@ -860,9 +953,10 @@ class DownloaderUI(QMainWindow):
 
     def _preview_worker(self, url: str, seq: int, is_pl: bool) -> None:
         try:
+            check_cancelled(self._cancel_event)
             if is_pl:
                 info = self.downloader.get_playlist_quick_info(url)
-                if seq != self._preview_seq:
+                if seq != self._preview_seq or self._cancel_event.is_set():
                     return
 
                 items = self.downloader.extract_playlist_items(info)
@@ -900,13 +994,13 @@ class DownloaderUI(QMainWindow):
                 return
 
             info = self.downloader.get_video_info(url, noplaylist=True, extract_flat=False)
-            if seq != self._preview_seq:
+            if seq != self._preview_seq or self._cancel_event.is_set():
                 return
 
             title = info.get("title") or self.locale.t("placeholders.title_unknown")
             thumb_url = self.downloader.extract_thumbnail_url(info)
             thumb_bytes = self._fetch_thumbnail_bytes(thumb_url)
-            if seq != self._preview_seq:
+            if seq != self._preview_seq or self._cancel_event.is_set():
                 return
 
             self._enqueue(
@@ -922,7 +1016,7 @@ class DownloaderUI(QMainWindow):
                 },
             )
         except Exception:
-            if seq == self._preview_seq:
+            if seq == self._preview_seq and not self._cancel_event.is_set():
                 self._enqueue(
                     "preview_loaded",
                     {
@@ -975,9 +1069,12 @@ class DownloaderUI(QMainWindow):
             self._append_log(self.locale.t("logs.folder_not_found"))
 
     def _enqueue(self, event_type: str, payload: object) -> None:
-        self.ui_queue.put((event_type, payload))
+        if not self._exiting and not self._cancel_event.is_set():
+            self.ui_queue.put((event_type, payload))
 
     def _poll_ui_queue(self) -> None:
+        if self._exiting:
+            return
         try:
             while True:
                 event_type, payload = self.ui_queue.get_nowait()
@@ -1065,7 +1162,7 @@ class DownloaderUI(QMainWindow):
         val = float(match.group(1))
         return max(0.0, min(1.0, val / 100.0))
 
-    def _download_single(
+    def _run_cancellable_download(
         self,
         target_url: str,
         fmt: str,
@@ -1075,6 +1172,7 @@ class DownloaderUI(QMainWindow):
         item_total: int = 1,
         item_label: str = "",
     ) -> Path:
+        check_cancelled(self._cancel_event)
         prefix = f"[{item_index}/{item_total}] " if item_total > 1 else ""
         postprocess_msgs = {
             self.locale.t("progress_hooks.audio_converting"),
@@ -1082,6 +1180,7 @@ class DownloaderUI(QMainWindow):
         }
 
         def item_hook_log(msg: str) -> None:
+            check_cancelled(self._cancel_event)
             pct = self._parse_percent(msg)
             if pct is not None:
                 overall = ((item_index - 1) + pct) / item_total
@@ -1112,28 +1211,101 @@ class DownloaderUI(QMainWindow):
                     },
                 )
 
-        if fmt == "mp3":
-            return self.downloader.download_mp3(
-                url=target_url,
-                output_dir=out_dir,
-                on_log=item_hook_log,
-                quality=quality_level,
-                noplaylist=True,
+        out_path = prepare_output_dir(out_dir)
+        before_item = snapshot_directory_files(out_path)
+        try:
+            if fmt == "mp3":
+                spec = self.downloader.quality_selector.resolve_audio_spec(quality_level)
+                hook = make_progress_hook(
+                    downloading_key="progress_hooks.audio_downloading",
+                    finished_key="progress_hooks.audio_converting",
+                    on_log=item_hook_log,
+                    locale=self.locale,
+                    cancel_event=self._cancel_event,
+                )
+                ydl_opts = build_base_ydl_opts(
+                    out_path=out_path,
+                    progress_hook=hook,
+                    ffmpeg_location=self.downloader.ffmpeg_location,
+                )
+                ydl_opts.update(
+                    {
+                        "format": spec.yt_format,
+                        "noplaylist": True,
+                        "postprocessors": [
+                            {
+                                "key": "FFmpegExtractAudio",
+                                "preferredcodec": "mp3",
+                                "preferredquality": spec.mp3_bitrate,
+                            }
+                        ],
+                    }
+                )
+                emit_log(
+                    item_hook_log,
+                    self.locale.t(
+                        "logs.mp3_started",
+                        quality=quality_level.value,
+                        bitrate=spec.mp3_bitrate,
+                        url=target_url,
+                    ),
+                )
+                run_yt_dlp(target_url, ydl_opts, cancel_event=self._cancel_event)
+            elif fmt == "mp4":
+                spec = self.downloader.quality_selector.resolve_video_spec(quality_level)
+                hook = make_progress_hook(
+                    downloading_key="progress_hooks.video_downloading",
+                    finished_key="progress_hooks.video_merging",
+                    on_log=item_hook_log,
+                    locale=self.locale,
+                    cancel_event=self._cancel_event,
+                )
+                ydl_opts = build_base_ydl_opts(
+                    out_path=out_path,
+                    progress_hook=hook,
+                    ffmpeg_location=self.downloader.ffmpeg_location,
+                )
+                ydl_opts.update(
+                    {
+                        "format": spec.yt_format,
+                        "merge_output_format": spec.merge_output_format,
+                        "noplaylist": True,
+                    }
+                )
+                emit_log(
+                    item_hook_log,
+                    self.locale.t(
+                        "logs.mp4_started",
+                        quality=quality_level.value,
+                        url=target_url,
+                    ),
+                )
+                run_yt_dlp(target_url, ydl_opts, cancel_event=self._cancel_event)
+            else:
+                raise ValueError(self.locale.t("logs.unsupported_format", fmt=fmt))
+
+            check_cancelled(self._cancel_event)
+            after_item = snapshot_directory_files(out_path)
+            self._completed_files.update(after_item - before_item)
+            return out_path
+        except DownloadCancelledError:
+            cleanup_partial_downloads(
+                output_dir=out_path,
+                before_files=before_item,
+                completed_paths=self._completed_files,
             )
-        if fmt == "mp4":
-            return self.downloader.download_mp4(
-                url=target_url,
-                output_dir=out_dir,
-                on_log=item_hook_log,
-                quality=quality_level,
-                noplaylist=True,
-            )
-        raise ValueError(self.locale.t("logs.unsupported_format", fmt=fmt))
+            raise
 
     def _worker_task(
         self, url: str, fmt: str, quality_level: QualityLevel, out_dir: str
     ) -> None:
+        out_path = Path(out_dir)
+        self._active_output_dir = out_path
+        self._session_before_files = snapshot_directory_files(out_path)
+        self._completed_files = set()
+
         try:
+            check_cancelled(self._cancel_event)
             self._enqueue(
                 "progress",
                 {
@@ -1158,6 +1330,7 @@ class DownloaderUI(QMainWindow):
                 except Exception:
                     info = {}
 
+            check_cancelled(self._cancel_event)
             playlist_items = self.downloader.extract_playlist_items(info) if is_pl else []
             if playlist_items:
                 self._enqueue("thumb_bytes", None)
@@ -1184,6 +1357,7 @@ class DownloaderUI(QMainWindow):
                 success_count = 0
 
                 for idx, (item_url, item_title) in enumerate(playlist_items, start=1):
+                    check_cancelled(self._cancel_event)
                     self._enqueue(
                         "progress",
                         {
@@ -1197,7 +1371,7 @@ class DownloaderUI(QMainWindow):
                         },
                     )
                     try:
-                        last_dir = self._download_single(
+                        last_dir = self._run_cancellable_download(
                             target_url=item_url,
                             fmt=fmt,
                             quality_level=quality_level,
@@ -1216,7 +1390,11 @@ class DownloaderUI(QMainWindow):
                                 title=item_title,
                             ),
                         )
+                    except DownloadCancelledError:
+                        raise
                     except Exception as item_exc:
+                        if self._cancel_event.is_set():
+                            raise DownloadCancelledError() from item_exc
                         self._enqueue(
                             "log",
                             self.locale.t(
@@ -1228,6 +1406,7 @@ class DownloaderUI(QMainWindow):
                             ),
                         )
 
+                check_cancelled(self._cancel_event)
                 if last_dir:
                     self._enqueue("completed_dir", last_dir)
                 self._enqueue(
@@ -1253,7 +1432,11 @@ class DownloaderUI(QMainWindow):
                 single_title = info.get("title") or url
                 self._enqueue("info_text", single_title)
                 thumb_url = self.downloader.extract_thumbnail_url(info)
-                self._enqueue("thumb_bytes", self._fetch_thumbnail_bytes(thumb_url))
+                thumb_bytes = (
+                    None if self._cancel_event.is_set() else self._fetch_thumbnail_bytes(thumb_url)
+                )
+                check_cancelled(self._cancel_event)
+                self._enqueue("thumb_bytes", thumb_bytes)
                 self._enqueue(
                     "log",
                     self.locale.t(
@@ -1264,7 +1447,7 @@ class DownloaderUI(QMainWindow):
                     ),
                 )
 
-                completed_dir = self._download_single(
+                completed_dir = self._run_cancellable_download(
                     target_url=url,
                     fmt=fmt,
                     quality_level=quality_level,
@@ -1273,6 +1456,7 @@ class DownloaderUI(QMainWindow):
                     item_total=1,
                     item_label=single_title,
                 )
+                check_cancelled(self._cancel_event)
                 self._enqueue("completed_dir", completed_dir)
                 self._enqueue(
                     "progress",
@@ -1283,17 +1467,31 @@ class DownloaderUI(QMainWindow):
                 )
                 self._enqueue("log", self.locale.t("logs.single_completed", title=single_title))
 
+        except DownloadCancelledError:
+            cleanup_partial_downloads(
+                output_dir=out_path,
+                before_files=self._session_before_files,
+                completed_paths=self._completed_files,
+            )
         except Exception as exc:
+            if self._cancel_event.is_set():
+                cleanup_partial_downloads(
+                    output_dir=out_path,
+                    before_files=self._session_before_files,
+                    completed_paths=self._completed_files,
+                )
+                return
             self._enqueue(
                 "progress",
                 {"ratio": 0.0, "status": self.locale.t("status.error")},
             )
             self._enqueue("log", self.locale.t("logs.error", error=exc))
         finally:
-            self._enqueue("finished", None)
+            if not self._exiting:
+                self._enqueue("finished", None)
 
     def _on_start(self) -> None:
-        if self.is_downloading:
+        if self.is_downloading or self._exiting:
             return
 
         self._preview_timer.stop()
@@ -1311,6 +1509,7 @@ class DownloaderUI(QMainWindow):
             self._append_log(self.locale.t("logs.folder_required"))
             return
 
+        self._cancel_event.clear()
         self.is_downloading = True
         self.last_completed_dir = None
         self._set_progress_ratio(0.0)
@@ -1319,11 +1518,12 @@ class DownloaderUI(QMainWindow):
         self.start_btn.setEnabled(False)
         self.start_btn.setText(self.locale.t("buttons.downloading"))
 
-        threading.Thread(
+        self._worker_thread = threading.Thread(
             target=self._worker_task,
             args=(url, fmt, quality_level, out_dir),
             daemon=True,
-        ).start()
+        )
+        self._worker_thread.start()
 
 
 def main() -> None:
