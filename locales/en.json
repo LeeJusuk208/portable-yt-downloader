@@ -121,5 +121,9 @@
     "open_folder": {
       "text": "Open the current destination folder in File Explorer."
     }
+  },
+  "dialogs": {
+    "confirm_exit_title": "Confirm Exit",
+    "confirm_exit_message": "Downloads are still running.\nExiting will cancel the active download and remove partial files. Do you want to exit?"
   }
 }
