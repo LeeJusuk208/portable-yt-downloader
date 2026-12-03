@@ -121,5 +121,9 @@
     "open_folder": {
       "text": "현재 지정된 저장 폴더를 탐색기로 엽니다."
     }
+  },
+  "dialogs": {
+    "confirm_exit_title": "종료 확인",
+    "confirm_exit_message": "다운로드가 진행 중입니다.\n종료하면 진행 중인 작업이 중단되고 임시 파일이 삭제됩니다. 종료하시겠습니까?"
   }
 }
